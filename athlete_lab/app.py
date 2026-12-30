@@ -4,7 +4,7 @@ from pathlib import Path
 import argparse, base64, json, re, secrets, webbrowser
 from .fit_input import parse_fit
 from .analysis import analyze, MODES, num, iso_day
-from .comparative import clean_measurements, number, day
+from .comparative import clean_measurements, number, day, capture_time
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = secrets.token_urlsafe(24)
@@ -48,8 +48,8 @@ def clean_envelope(data, aid):
         historical=r in data.get("historical_curves",[])
         start=day(r["start"]) if r.get("start") else None;end=day(r["end"]) if r.get("end") else None
         if historical:
-            period=r.get("period");snap=day(r["snapshot_at"])
-            if period not in {"all","90d","42d","weekly"} or (end and end>snap) or (start and start>snap) or (start and end and start>end):raise ValueError("歷史期間錯誤")
+            period=r.get("period");snap=r["snapshot_at"];_,capture_day=capture_time(snap)
+            if period not in {"all","90d","42d","weekly"} or (end and end>capture_day) or (start and start>capture_day) or (start and end and start>end):raise ValueError("歷史期間錯誤")
             boundary_days=(iso_day(end)-iso_day(start)).days+1 if start and end else None
         else:
             if start is None or end is None or start>end:raise ValueError("週期日期錯誤")
@@ -59,7 +59,7 @@ def clean_envelope(data, aid):
                        "platform_metrics":clean_measurements(pm)}
         if historical:
             if r.get("status")=="unavailable":row.update(status="unavailable",points=[],models=[],platform_metrics=clean_measurements({}))
-            row.update(period=period,snapshot_at=snap,source="explicit_private_history",boundary_days=boundary_days);history.append(row)
+            row.update(period=period,snapshot_at=snap,capture_date=capture_day,source="explicit_private_history",boundary_days=boundary_days);history.append(row)
         else:curves.append(row)
     if len({(r["period"],r["start"],r["end"],r["snapshot_at"]) for r in history})!=len(history):raise ValueError("重複歷史期間")
     snap=data.get("profile_snapshot",{});snap=snap if isinstance(snap,dict) else {}

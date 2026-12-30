@@ -166,6 +166,7 @@ def main(argv=None):
         history_path=Path(args.history_export)
         if history_path.is_symlink() or not history_path.is_file() or history_path.stat().st_size>64*1024*1024:parser.error("Invalid private history input")
         result["historical_curves"]=normalize_history(json.loads(history_path.read_text(encoding="utf-8")),athlete_id)
+        if args.expected_as_of and any(r["capture_date"]>args.expected_as_of for r in result["historical_curves"]):parser.error("History capture after requested as-of date")
     if roster is not None:
         if any(date.fromisoformat(a["date"]) > as_of for a in result["activities"]):
             parser.error("Activity date after snapshot as-of")

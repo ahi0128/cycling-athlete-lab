@@ -78,3 +78,7 @@ python -m unittest discover -s tests -p "test_intervals_export.py"
 ```
 
 `period` 為 all / 90d / 42d / weekly；90d/42d 是平台名義視窗，保留實際起迄或 null；含首尾天數與名義值不同會明示，不改日期，歷史資料在獨立來源期間中呈現，不覆蓋週期日期篩選。檔案只限本機私有，單人 ID 必須一致，不需要 API key。
+
+歷史匯出保留 offset-aware RFC3339 `snapshot_at`（也接受明示日期）；Taipei 日期僅用於截止判定。同日不同擷取時間不混用，畫面各名義期間顯示最新快照，完整觀測仍留在私有分析 JSON 用於工程審查；較早已知全期峰值下修或可比較近期峰值超過全期 1 W / 0.02 W/kg 均提示可能來源差異，不判定生理變化。
+
+若指定 `--expected-as-of`，歷史擷取日不得晚於該日期；歷史 MAP 容許缺漏，來源曲線體重與 W／W/kg 不一致 >0.02 W/kg 時不顯示 CP/MAP 比例；CP≥MAP 提醒工程審查。

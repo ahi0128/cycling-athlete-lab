@@ -1,5 +1,6 @@
 """Source-labelled comparative power physiology; no private data or network access."""
-from datetime import date, timedelta
+from datetime import date, timedelta, datetime, timezone
+from zoneinfo import ZoneInfo
 from math import isfinite
 
 ABS=(30,60,180,300,1200)
@@ -10,6 +11,15 @@ def number(x,maximum=1e9):
 def day(x):
     if not isinstance(x,str):raise ValueError("Missing snapshot date")
     return date.fromisoformat(x[:10]).isoformat()
+def capture_time(x):
+    """Keep exact offset-aware source timestamp and use Taiwan calendar date for cutoff."""
+    if not isinstance(x,str):raise ValueError("Missing snapshot timestamp")
+    if len(x)==10:
+        dt=datetime.combine(date.fromisoformat(x),datetime.min.time(),tzinfo=ZoneInfo("Asia/Taipei"))
+    else:
+        dt=datetime.fromisoformat(x.replace("Z","+00:00"))
+        if dt.tzinfo is None:raise ValueError("Snapshot timestamp must have an offset")
+    return dt,dt.astimezone(ZoneInfo("Asia/Taipei")).date().isoformat()
 def profile_snapshot(profile, as_of):
     settings=profile.get("sportSettings",[])
     ride=[s for s in settings if isinstance(s,dict) and ("Ride" in (s.get("types") or []) or s.get("type")=="Ride")] if isinstance(settings,list) else []
@@ -31,13 +41,14 @@ def platform_measurements(item):
             "map_watts":number(mp.get("mapWatts"),1500),
             "map_wkg":number(mp.get("map"),40),
             "map_secs":number(mp.get("mapSecs",item.get("mapSecs")),7200),
+            "curve_weight_kg":number(item.get("weight"),160),
             "map_po_r2":number(mp.get("poR2",item.get("poR2")),1),
             "legacy_map_plot_unverified":None}
 def clean_measurements(pm):
     pm=pm if isinstance(pm,dict) else {}
     # v0.2 mislabelled mapPlot.map as map_plot_w; never reinterpret as watts.
     return {k:number(pm.get(k),v) for k,v in {"vo2max_5m":150,"map_watts":1500,"map_wkg":40,
-            "map_secs":7200,"map_po_r2":1}.items()} | {"legacy_map_plot_unverified":number(pm.get("legacy_map_plot_unverified",pm.get("map_plot_w")))}
+            "map_secs":7200,"map_po_r2":1,"curve_weight_kg":160}.items()} | {"legacy_map_plot_unverified":number(pm.get("legacy_map_plot_unverified",pm.get("map_plot_w")))}
 def normalized_curve(item):
     if not isinstance(item,dict):return {"points":[],"models":[],"platform_metrics":clean_measurements({})}
     s=item.get("secs");w=item.get("watts");kg=item.get("watts_per_kg")
@@ -56,10 +67,10 @@ def normalize_history(data, aid):
         if r.get("athlete_id",aid)!=aid:raise ValueError("Cross-athlete historical row")
         period=r.get("period")
         if period not in {"all","90d","42d","weekly"}:raise ValueError("Unsupported historical period")
-        snap=day(r["snapshot_at"])
+        snap=r["snapshot_at"];_,capture_day=capture_time(snap)
         start=day(r["period_start"]) if r.get("period_start") else None
         end=day(r["period_end"]) if r.get("period_end") else None
-        if (end and end>snap) or (start and start>snap) or (start and end and start>end):raise ValueError("Invalid historical period")
+        if (end and end>capture_day) or (start and start>capture_day) or (start and end and start>end):raise ValueError("Invalid historical period")
         boundary_days=(date.fromisoformat(end)-date.fromisoformat(start)).days+1 if start and end else None
         key=(period,start,end,snap)
         if key in seen:raise ValueError("Duplicate historical period")
@@ -69,13 +80,16 @@ def normalize_history(data, aid):
         payload=r.get("payload") or {}
         items=payload.get("list",[]) if isinstance(payload,dict) else []
         norm=normalized_curve(items[0] if status=="available" and isinstance(items,list) and items else None)
-        out.append({"athlete_id":aid,"period":period,"snapshot_at":snap,"start":start,"end":end,"kind":"normal",
+        out.append({"athlete_id":aid,"period":period,"snapshot_at":snap,"capture_date":capture_day,"start":start,"end":end,"kind":"normal",
                     "source":"explicit_private_history","boundary_days":boundary_days,"status":"available" if any(p["watts"] is not None or p["watts_per_kg"] is not None for p in norm["points"]) else "unavailable",**norm})
     return out
 def paired_models(curve, weight):
     if curve.get("status")!="available":return [],[]
     p=curve.get("platform_metrics",{})
     models=[];warnings=[]
+    map_w=number(p.get("map_watts"),1500);map_kg=number(p.get("map_wkg"),40);curve_weight=number(p.get("curve_weight_kg"),160)
+    mismatch=bool(map_w and map_kg and curve_weight and abs(map_w/curve_weight-map_kg)>.02)
+    if mismatch:warnings.append({"metric":"map_wkg","reason":"map_weight_unit_mismatch_review","threshold_wkg":.02})
     for m in curve.get("models",[]):
         if m.get("model_type") not in MODEL_TYPES:continue
         cp=number(m.get("cp_w"),1000);wp=number(m.get("w_prime_j"),150000)
@@ -84,8 +98,10 @@ def paired_models(curve, weight):
         models.append({"model_type":m["model_type"],"cp_w":cp,"w_prime_j":wp,"eftp_w":ftp,"pmax_w":peak,
                        "cp_wkg_snapshot":round(cp/weight,3) if cp and weight else None,
                        "w_prime_jkg_snapshot":round(wp/weight,2) if wp and weight else None,
-                       "cp_map_ratio_pct":round(100*cp/p["map_watts"],2) if cp and number(p.get("map_watts"),1500) else None,
+                       "cp_map_ratio_pct":round(100*cp/map_w,2) if cp and map_w and not mismatch else None,
                        "status":quality})
+    for m in models:
+        if m["cp_w"] and map_w and m["cp_w"]>=map_w and not mismatch:warnings.append({"metric":"cp_map_ratio_pct","model_type":m["model_type"],"reason":"cp_at_or_above_map_review"})
     fft=[m for m in models if m["model_type"]=="FFT_CURVES"]
     mort=[m for m in models if m["model_type"]=="MORTON_3P"]
     if len(fft)==len(mort)==1 and fft[0]["status"]==mort[0]["status"]=="platform_model_estimate":
@@ -108,7 +124,7 @@ def comparative_profile(curves, history, snapshot, observed, mode, rides=()):
     rows=[];flags=[]
     for c in list(curves)+list(history):
         if c.get("kind")!="normal":continue
-        period=c.get("period","weekly");base={k:c.get(k) for k in ("start","end","snapshot_at","source","boundary_days")}
+        period=c.get("period","weekly");base={k:c.get(k) for k in ("start","end","snapshot_at","capture_date","source","boundary_days")}
         valid=c.get("status")=="available"
         p=points_for(c) if valid else {}
         absolute=[{"duration_s":s,"watts":number((p.get(s) or {}).get("watts"),3500)} for s in ABS]
@@ -118,16 +134,33 @@ def comparative_profile(curves, history, snapshot, observed, mode, rides=()):
         rows.append(row)
         if period in {"90d","42d"} and c.get("boundary_days") is not None and c["boundary_days"]!=int(period[:-1]):flags.append({**base,"period":period,"reason":"nominal_window_vs_inclusive_dates","metric":"boundary_days"})
         flags.extend({**base,"period":period,**w} for w in warnings)
-    alltime=[r for r in rows if r["period"]=="all" and r["status"]=="available"]
+    # Compare bounded observations against the all-time snapshot's capture cutoff.
+    # Earlier snapshots still participate in correction review; no claim of physiological decline.
+    def compare(a,r,reason):
+        for key,val,limit in (("absolute","watts",1.),("relative","wkg",.02)):
+            ap={x["duration_s"]:x[val] for x in a[key]}
+            for point in r[key]:
+                x=ap.get(point["duration_s"]);y=point[val]
+                if x and y and y-x>limit:
+                    flags.append({"period":r["period"],"start":r["start"],"end":r["end"],"snapshot_at":r.get("snapshot_at"),"alltime_snapshot_at":a.get("snapshot_at"),"metric":val,"duration_s":point["duration_s"],"reason":reason,"tolerance":limit})
+    alltime=[r for r in rows if r["period"]=="all" and r["status"]=="available" and r.get("snapshot_at")]
+    alltime.sort(key=lambda r:capture_time(r["snapshot_at"])[0])
     for a in alltime:
+        cutoff=a.get("capture_date") or capture_time(a["snapshot_at"])[1]
         for r in rows:
-            if r["period"]=="all" or not r.get("end") or not a.get("snapshot_at") or r["end"]>a["snapshot_at"] or (r.get("snapshot_at") and r["snapshot_at"]!=a["snapshot_at"]):continue
-            for key,val in (("absolute","watts"),("relative","wkg")):
-                ap={x["duration_s"]:x[val] for x in a[key]}
-                for point in r[key]:
-                    x=ap.get(point["duration_s"]);y=point[val]
-                    if x and y and y>x*1.005:
-                        flags.append({"period":r["period"],"start":r["start"],"end":r["end"],"metric":val,"duration_s":point["duration_s"],"reason":"recent_exceeds_alltime_source_conflict"})
+            if r["period"]=="all" or not r.get("end") or r["end"]>cutoff:continue
+            compare(a,r,"recent_exceeds_alltime_source_conflict")
+    for older,newer in zip(alltime,alltime[1:]):
+        compare(newer,older,"alltime_correction_review")
+    # UI displays latest capture per nominal all/90d/42d; dated weekly rows retain distinct periods.
+    selected={};weekly=[]
+    for r in rows:
+        if r["period"]=="weekly" and r.get("source")!="explicit_private_history":
+            weekly.append(r);continue
+        key=(r["period"],r["start"],r["end"]) if r["period"]=="weekly" else (r["period"],)
+        old=selected.get(key)
+        if old is None or capture_time(r["snapshot_at"])[0]>capture_time(old["snapshot_at"])[0]:selected[key]=r
+    displayed=weekly+list(selected.values())
     obs={p["duration_s"]:p for p in observed}
     relative_best={}
     for ride in rides:
@@ -138,6 +171,6 @@ def comparative_profile(curves, history, snapshot, observed, mode, rides=()):
     notes={"track_sprint":"看絕對5–30秒、30–60秒衰減與迴轉；功率曲線不是天賦判決。",
            "track_endurance":"優先絕對 CP、30秒–5分鐘、W′容量；W′恢復只依個別校準，不可由容量反推。",
            "road":"分別看 CP/kg、5–120分鐘相對功率與平路ITT絕對瓦；耐久須核實疲勞窗，不以估值代替。"}[mode]
-    return {"snapshot":snapshot or {},"periods":rows,"coverage":{k:sum(r["period"]==k and r["status"]=="available" for r in rows) for k in ("all","90d","42d","weekly")},
+    return {"snapshot":snapshot or {},"periods":displayed,"historical_observations":rows,"coverage":{k:sum(r["period"]==k and r["status"]=="available" for r in displayed) for k in ("all","90d","42d","weekly")},
             "fit_observation":fit,"warnings":flags,"assessment":notes,
             "limitations":["CP/kg、W′ J/kg 使用目前快照體重，不代表歷史峰值體重。","FFT/ECP 非獨立驗證；跨模型差異只作工程審查。","VO₂max_5m 是5分鐘衍生估計，非直接生理測量或獨立證據。","MAP 取 mapPlot.mapWatts、mapPlot.map；不以5分鐘MMP代替。","全期/90d/42d 只呈現明確提供之資料，不從最近四週外推。"]}
