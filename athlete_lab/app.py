@@ -4,6 +4,7 @@ from pathlib import Path
 import argparse, base64, json, re, secrets, webbrowser
 from .fit_input import parse_fit
 from .analysis import analyze, MODES, num, iso_day
+from .comparative import clean_measurements, number, day, capture_time
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = secrets.token_urlsafe(24)
@@ -32,23 +33,40 @@ def clean_envelope(data, aid):
         wellness.append({"athlete_id":aid,"date":iso_day(r["date"]).isoformat(),"source":"intervals_wellness",
                          **{k:num(r.get(k)) for k in WELLNESS_FIELDS}})
     if len({r["date"] for r in wellness})!=len(wellness):raise ValueError("重複恢復日期")
-    for r in data.get("power_curves",[]):
+    history=[]
+    for r in list(data.get("power_curves",[]))+list(data.get("historical_curves",[])):
         row_id(r)
         if r.get("kind") not in {"normal","fatigued"}:raise ValueError("功率曲線分類錯誤")
         points=[]
         for p in r.get("points",[]):
             sec=num(p.get("duration_seconds"))
             if sec is not None and sec>0:
-                points.append({"duration_seconds":sec,"watts":num(p.get("watts")),"watts_per_kg":num(p.get("watts_per_kg"))})
+                points.append({"duration_seconds":sec,"watts":number(p.get("watts"),3500),"watts_per_kg":number(p.get("watts_per_kg"),100)})
         models=[{"model_type":p["model_type"],**{k:num(p.get(k)) for k in ("cp_w","w_prime_j","pmax_w","ftp_w")}}
                 for p in r.get("models",[]) if p.get("model_type") in {"MS_2P","MORTON_3P","FFT_CURVES","ECP"}]
         pm=r.get("platform_metrics",{});pm=pm if isinstance(pm,dict) else {}
-        curves.append({"athlete_id":aid,"start":iso_day(r["start"]).isoformat(),"end":iso_day(r["end"]).isoformat(),
+        historical=r in data.get("historical_curves",[])
+        start=day(r["start"]) if r.get("start") else None;end=day(r["end"]) if r.get("end") else None
+        if historical:
+            period=r.get("period");snap=r["snapshot_at"];_,capture_day=capture_time(snap)
+            if period not in {"all","90d","42d","weekly"} or (end and end>capture_day) or (start and start>capture_day) or (start and end and start>end):raise ValueError("歷史期間錯誤")
+            boundary_days=(iso_day(end)-iso_day(start)).days+1 if start and end else None
+        else:
+            if start is None or end is None or start>end:raise ValueError("週期日期錯誤")
+        row={"athlete_id":aid,"start":start,"end":end,
                        "kind":r["kind"],"source":"intervals_platform_curve","classification":"platform_reference",
-                       "status":"available" if any(x["watts"] is not None for x in points) else "unavailable","points":points,"models":models,
-                       "platform_metrics":{k:num(pm.get(k)) for k in ("vo2max_5m","map_plot_w")}})
+                       "status":"available" if any(x["watts"] is not None or x["watts_per_kg"] is not None for x in points) else "unavailable","points":points,"models":models,
+                       "platform_metrics":clean_measurements(pm)}
+        if historical:
+            if r.get("status")=="unavailable":row.update(status="unavailable",points=[],models=[],platform_metrics=clean_measurements({}))
+            row.update(period=period,snapshot_at=snap,capture_date=capture_day,source="explicit_private_history",boundary_days=boundary_days);history.append(row)
+        else:curves.append(row)
+    if len({(r["period"],r["start"],r["end"],r["snapshot_at"]) for r in history})!=len(history):raise ValueError("重複歷史期間")
+    snap=data.get("profile_snapshot",{});snap=snap if isinstance(snap,dict) else {}
+    weight=number(snap.get("weight_kg"),160)
+    snapshot={"snapshot_at":day(snap["snapshot_at"]) if snap.get("snapshot_at") else None,"weight_kg":weight if weight and weight>=25 else None,"ride_ftp_w":number(snap.get("ride_ftp_w"),1000),"source":"current_profile_snapshot_not_historical_measurement","weight_source":snap.get("weight_source") if snap.get("weight_source") in {"profile.icu_weight","profile.weight"} else None,"ftp_source":"profile.sportSettings.Ride.ftp" if snap.get("ftp_source")=="profile.sportSettings.Ride.ftp" else None}
     coverage=data.get("coverage",{})
-    return {"schema_version":1,"athlete_id":aid,"activities":activities,"wellness":wellness,"power_curves":curves,
+    return {"schema_version":1,"athlete_id":aid,"activities":activities,"wellness":wellness,"power_curves":curves,"historical_curves":history,"profile_snapshot":snapshot,
             "coverage":{k:coverage.get(k) for k in COVERAGE_FIELDS} if isinstance(coverage,dict) else {}}
 
 def demo():

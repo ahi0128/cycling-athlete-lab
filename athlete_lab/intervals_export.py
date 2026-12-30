@@ -3,6 +3,7 @@ from math import isfinite
 import hashlib
 import json
 import re
+from .comparative import profile_snapshot, platform_measurements, normalize_history
 
 RAW_FILES = ("profile.json", "activities.json", "wellness.json", "events.json", "power_curves.json")
 ACTIVITY_FIELDS = {"moving_time":"moving_seconds","elapsed_time":"elapsed_seconds","distance":"distance_m","icu_average_watts":"mean_power_w","icu_weighted_avg_watts":"np_w","icu_training_load":"training_load","icu_ftp":"platform_ftp_w","icu_intensity":"platform_intensity","p_max":"pmax_w","icu_w_prime":"w_prime_j","icu_pm_cp":"cp_w","average_heartrate":"mean_hr_bpm","average_cadence":"mean_cadence_rpm","decoupling":"decoupling","trimp":"trimp"}
@@ -75,13 +76,13 @@ def normalize_raw(athlete_id, payload, *, hashes=None, roster=None):
         if pstart>pend: raise ValueError("Invalid curve period")
         for kind,key in (("normal","data"),("fatigued","fatigued_data")):
             row={"athlete_id":athlete_id,"start":pstart,"end":pend,"kind":kind,
-                 "source":"intervals_platform_curve","classification":"platform_reference","points":[],"models":[],"platform_metrics":{"vo2max_5m":None,"map_plot_w":None},"status":"unavailable"}
+                 "source":"intervals_platform_curve","classification":"platform_reference","points":[],"models":[],"platform_metrics":platform_measurements({}),"status":"unavailable"}
             value=period.get(key)
             if isinstance(value,dict) and not value.get("_error"):
                 items=checked_list(value.get("list",[]))
                 if items:
                     item=items[0]
-                    row["platform_metrics"]={"vo2max_5m":valid_num(item.get("vo2max_5m")),"map_plot_w":valid_num((item.get("mapPlot") or {}).get("map")) if isinstance(item.get("mapPlot"),dict) else None}
+                    row["platform_metrics"]=platform_measurements(item)
                     sec=item.get("secs"); watts=item.get("watts"); wkg=item.get("watts_per_kg")
                     if isinstance(sec,list) and isinstance(watts,list) and len(sec)==len(watts):
                         row["points"]=[{"duration_seconds":s,"watts":valid_num(w),"watts_per_kg":valid_num(wkg[idx]) if isinstance(wkg,list) and len(wkg)==len(sec) else None}
@@ -97,7 +98,7 @@ def normalize_raw(athlete_id, payload, *, hashes=None, roster=None):
                      "activity_first_day":min((a["date"] for a in activities),default=None),"activity_last_day":max((a["date"] for a in activities),default=None),
                      "missing_files":[f for f in RAW_FILES if f not in payload]})
     # No personal identifiers other than explicit local athlete ID, no location or free-text.
-    return {"schema_version":1,"athlete_id":athlete_id,"coverage":coverage,"activities":activities,"wellness":wellness,"power_curves":curves}
+    return {"schema_version":1,"athlete_id":athlete_id,"coverage":coverage,"profile_snapshot":profile_snapshot(profile,coverage["snapshot_as_of"]),"activities":activities,"wellness":wellness,"power_curves":curves}
 
 
 def read_athlete_directory(athlete_dir, athlete_id, *, roster=None, max_file_bytes=64*1024*1024):
@@ -136,6 +137,7 @@ def main(argv=None):
     parser.add_argument("--roster",help="Optional original weekly_roster.json; validates selected success entry and hashes")
     parser.add_argument("--expected-as-of",help="Expected source snapshot date, e.g. 2026-12-27. Reject mismatched historical snapshots")
     parser.add_argument("--max-age-days",type=int,help="Optional freshness requirement for current operational use")
+    parser.add_argument("--history-export",help="Explicit authorized single-athlete private history JSON (all/90d/42d/weekly); optional")
     parser.add_argument("--output",required=True,help="Private output JSON outside raw directory; refuses overwrite")
     args=parser.parse_args(argv)
     raw=Path(args.raw_dir)
@@ -160,6 +162,11 @@ def main(argv=None):
     elif args.expected_as_of or args.max_age_days is not None:
         parser.error("Require a roster in order to verify freshness")
     result=read_athlete_directory(folder,athlete_id,roster=roster)
+    if args.history_export:
+        history_path=Path(args.history_export)
+        if history_path.is_symlink() or not history_path.is_file() or history_path.stat().st_size>64*1024*1024:parser.error("Invalid private history input")
+        result["historical_curves"]=normalize_history(json.loads(history_path.read_text(encoding="utf-8")),athlete_id)
+        if args.expected_as_of and any(r["capture_date"]>args.expected_as_of for r in result["historical_curves"]):parser.error("History capture after requested as-of date")
     if roster is not None:
         if any(date.fromisoformat(a["date"]) > as_of for a in result["activities"]):
             parser.error("Activity date after snapshot as-of")
