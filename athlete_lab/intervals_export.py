@@ -75,12 +75,13 @@ def normalize_raw(athlete_id, payload, *, hashes=None, roster=None):
         if pstart>pend: raise ValueError("Invalid curve period")
         for kind,key in (("normal","data"),("fatigued","fatigued_data")):
             row={"athlete_id":athlete_id,"start":pstart,"end":pend,"kind":kind,
-                 "source":"intervals_platform_curve","classification":"platform_reference","points":[],"models":[],"status":"unavailable"}
+                 "source":"intervals_platform_curve","classification":"platform_reference","points":[],"models":[],"platform_metrics":{"vo2max_5m":None,"map_plot_w":None},"status":"unavailable"}
             value=period.get(key)
             if isinstance(value,dict) and not value.get("_error"):
                 items=checked_list(value.get("list",[]))
                 if items:
                     item=items[0]
+                    row["platform_metrics"]={"vo2max_5m":valid_num(item.get("vo2max_5m")),"map_plot_w":valid_num((item.get("mapPlot") or {}).get("map")) if isinstance(item.get("mapPlot"),dict) else None}
                     sec=item.get("secs"); watts=item.get("watts"); wkg=item.get("watts_per_kg")
                     if isinstance(sec,list) and isinstance(watts,list) and len(sec)==len(watts):
                         row["points"]=[{"duration_seconds":s,"watts":valid_num(w),"watts_per_kg":valid_num(wkg[idx]) if isinstance(wkg,list) and len(wkg)==len(sec) else None}

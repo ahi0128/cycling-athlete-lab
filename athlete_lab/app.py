@@ -42,9 +42,11 @@ def clean_envelope(data, aid):
                 points.append({"duration_seconds":sec,"watts":num(p.get("watts")),"watts_per_kg":num(p.get("watts_per_kg"))})
         models=[{"model_type":p["model_type"],**{k:num(p.get(k)) for k in ("cp_w","w_prime_j","pmax_w","ftp_w")}}
                 for p in r.get("models",[]) if p.get("model_type") in {"MS_2P","MORTON_3P","FFT_CURVES","ECP"}]
+        pm=r.get("platform_metrics",{});pm=pm if isinstance(pm,dict) else {}
         curves.append({"athlete_id":aid,"start":iso_day(r["start"]).isoformat(),"end":iso_day(r["end"]).isoformat(),
                        "kind":r["kind"],"source":"intervals_platform_curve","classification":"platform_reference",
-                       "status":"available" if any(x["watts"] is not None for x in points) else "unavailable","points":points,"models":models})
+                       "status":"available" if any(x["watts"] is not None for x in points) else "unavailable","points":points,"models":models,
+                       "platform_metrics":{k:num(pm.get(k)) for k in ("vo2max_5m","map_plot_w")}})
     coverage=data.get("coverage",{})
     return {"schema_version":1,"athlete_id":aid,"activities":activities,"wellness":wellness,"power_curves":curves,
             "coverage":{k:coverage.get(k) for k in COVERAGE_FIELDS} if isinstance(coverage,dict) else {}}

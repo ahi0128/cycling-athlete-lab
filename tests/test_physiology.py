@@ -1,6 +1,8 @@
 import unittest
 from athlete_lab.physiology import durability, platform_trends, wprime_trajectory
 from athlete_lab.analysis import analyze
+from athlete_lab.intervals_export import normalize_raw
+from athlete_lab.app import clean_envelope
 
 def records(power):
     return [{"t":i,"power":p,"hr":140,"cadence":90} for i,p in enumerate(power)]
@@ -36,6 +38,13 @@ class PhysiologyTests(unittest.TestCase):
         self.assertGreater(r["points"][-1]["wprime_bal_j"],17000)
         self.assertEqual(wprime_trajectory(records([350]*30+[200]*60),"2026-01-03",t,fit)["points"],[])
         self.assertEqual(wprime_trajectory(ride,"2026-07-01",t,fit)["status"],"unavailable")
+    def test_platform_vo2_map_ingest(self):
+        raw={"profile.json":{"id":"i123"},"power_curves.json":{"periods":[{"start":"2026-01-01","end":"2026-01-07","data":{"list":[{"secs":[300],"watts":[310],"vo2max_5m":60,"mapPlot":{"map":330}}]}}]}}
+        d=clean_envelope(normalize_raw("i123",raw),"i123")
+        estimates=analyze(d,"road")["physiology"]["platform"]["physiology_estimates"]
+        self.assertEqual(next(t for t in estimates if t["kind"]=="normal" and t["metric"]=="vo2max_5m")["value"],60)
+        self.assertEqual(next(t for t in estimates if t["kind"]=="normal" and t["metric"]=="map_plot_w")["value"],330)
+        self.assertIsNone(next(t for t in estimates if t["kind"]=="fatigued" and t["metric"]=="vo2max_5m")["value"])
     def test_analyze_platform_separation(self):
         d={"athlete_id":"local-test","activities":[],"wellness":[{"athlete_id":"local-test","date":"2026-01-01","platform_vo2max":55}],"power_curves":[{"athlete_id":"local-test","start":"2026-01-01","end":"2026-01-07","kind":"normal","points":[{"duration_seconds":300,"watts":300,"watts_per_kg":5}],"models":[]}]}
         r=analyze(d,"road",tests=[{"athlete_id":"local-test","date":"2026-01-01","metric":"map_w","value":400,"confirmed":False}])

@@ -50,9 +50,14 @@ def durability(records, weight, windows=DURABILITY_WINDOWS):
 
 def platform_trends(curves, durations):
     """Exact duration lookup only; never interpolate, conflate W/kg or combine fatigued thresholds."""
-    rows=[];models=[];warnings=[]
+    rows=[];models=[];warnings=[];phys=[]
     for curve in sorted(curves,key=lambda c:(c["start"],c["end"],c["kind"])):
         base={"start":curve["start"],"end":curve["end"],"kind":curve["kind"],"source":"intervals_platform_reference"}
+        pm=curve.get("platform_metrics",{})
+        for key,maximum in (("vo2max_5m",150),("map_plot_w",1200)):
+            v=positive(pm.get(key),0,maximum) if curve.get("status")=="available" else None
+            if pm.get(key) is not None and v is None:warnings.append({**base,"reason":"implausible_or_unavailable_platform_estimate","fields":[key]})
+            phys.append({**base,"metric":key,"value":v,"status":("platform_method_unverified" if key=="map_plot_w" else "platform_estimate") if v is not None else "unavailable", "raw_field":"vo2max_5m" if key=="vo2max_5m" else "mapPlot.map"})
         points={}
         for p in curve.get("points",[]):
             s=num(p.get("duration_seconds"))
@@ -78,7 +83,7 @@ def platform_trends(curves, durations):
             if bad:warnings.append({**base,"reason":"implausible_model_fields","fields":bad,"model_type":m["model_type"]})
             models.append({**base,"model_type":m["model_type"],**values,"status":"quality_warning" if bad else "platform_estimate",
                           "quality_flags":bad})
-    return {"pdc":rows,"models":models,"warnings":warnings}
+    return {"pdc":rows,"models":models,"warnings":warnings,"physiology_estimates":phys}
 
 def dated_test(tests, metric, day, max_age=60):
     """Only one unambiguous, dated, explicitly confirmed most recent test."""
