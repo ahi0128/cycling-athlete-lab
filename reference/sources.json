@@ -1,0 +1,28 @@
+[
+  {
+    "id":"uci-track-worlds-2026", "kind":"official_race", "source":"UCI 2026 Track World Championships", "url":"https://www.uci.org/article/2026-tissot-uci-track-world-championships-british-and-dutch-stars-illuminate-shanghai/3TShBXzCywfSRnx3SxKwTS", "observed_date":"2026-10", "athlete_or_cohort":"Jonathan Milan", "discipline":"track_endurance", "sex":"male", "category":"elite", "event":"4 km individual pursuit qualification", "metric":"race_time_seconds", "value":238.85, "unit":"s", "statistic":"official_time", "rights":"source_only_official_result", "compare":"僅與同距離同類賽事計時比較，不換算瓦數。"
+  },
+  {
+    "id":"velon-pogacar", "kind":"named_public_reference", "source":"Velon公開競賽案例", "url":"https://www.velon.cc/solutions/digital-experiences", "rights_url":"https://www.velon.cc/terms-conditions", "athlete_or_cohort":"Tadej Pogačar", "discipline":"road", "sex":"male", "category":"elite", "event":"Strade Bianche 單飛案例", "metric":"reported_mean_power", "value":null, "unit":"W", "duration_s":null, "rights":"source_only_restricted", "compare":"原站資料權利受限、非明確時窗最大功率，不下載、不再發布、不可當成FTP或排名。"
+  },
+  {
+    "id":"velon-wiebes", "kind":"named_public_reference", "source":"Velon 公開競賽案例", "url":"https://www.velon.cc/solutions/digital-experiences", "rights_url":"https://www.velon.cc/terms-conditions", "athlete_or_cohort":"Lorena Wiebes", "discipline":"road", "sex":"female", "category":"elite", "event":"Tour of Britain Women stage 2", "metric":"reported_peak_power", "value":null, "unit":"W", "duration_s":null, "rights":"source_only_restricted", "compare":"未核實該案例年份及功率時間窗，不當作1秒／5秒最大平均功率。"
+  },
+  {
+    "id":"valenzuela-2022-men", "kind":"peer_reviewed_cohort", "source":"Valenzuela et al. 2022", "url":"https://pubmed.ncbi.nlm.nih.gov/35193109/", "athlete_or_cohort":"144 位男子職業選手", "discipline":"road", "sex":"male", "category":"adult_pro", "metric":"power_duration_profile", "value":null, "unit":"W/kg", "sample_n":144, "rights":"source_only", "compare":"群體與專項分層研究；未核實可再利用數值表，不當作具名現役選手。"
+  },
+  {
+    "id":"mateo-march-2022-women", "kind":"peer_reviewed_cohort", "source":"Mateo-March et al. 2022", "url":"https://pubmed.ncbi.nlm.nih.gov/35168197/", "athlete_or_cohort":"44 位女子職業選手", "discipline":"road", "sex":"female", "category":"adult_pro", "metric":"group_mean_mmp", "unit":"W/kg", "statistic":"mean_sd", "sample_n":44,
+    "points":[{"duration_s":5,"mean":15.3,"sd":1.8},{"duration_s":60,"mean":8.4,"sd":0.8},{"duration_s":600,"mean":5.2,"sd":0.5},{"duration_s":3600,"mean":4.2,"sd":0.4}],
+    "rights":"published_aggregate_facts_only", "compare":"群體平均及標準差，非個人數據或國際青少年門檻；須同類別與同時窗才可解讀。"
+  },
+  {
+    "id":"durability-2025", "kind":"peer_reviewed_cohort", "source":"WorldTour fatigue-resistance study (2025)", "url":"https://doi.org/10.1016/j.jsams.2025.02.009", "athlete_or_cohort":"42 男 + 42 女 WorldTour 選手", "discipline":"road", "metric":"fatigued_mmp_method", "value":null, "unit":"W", "rights":"source_only", "compare":"以0／10／20／30 kJ/kg 分層，10秒、1、5、20分鐘最大平均功率；用於方法，不冒稱個人資料。"
+  },
+  {
+    "id":"dryad-track-2025", "kind":"data_candidate", "source":"Clanet et al. 2025，場地自行車原始研究", "url":"https://doi.org/10.5061/dryad.sj3tx96fq", "athlete_or_cohort":"匿名場地精英", "discipline":"track_sprint", "metric":"pedal_cycle_metrics", "value":null, "rights":"source_only_license_pending", "compare":"包含功率、速度、踩踏頻率及扭矩候選資料；下載與授權待查，不推定個人身份。"
+  },
+  {
+    "id":"mendeley-tt", "kind":"open_dataset", "source":"Mendeley Data trained cyclists TT v3 (2019)", "url":"https://data.mendeley.com/datasets/zxrdvwp6yr/3", "athlete_or_cohort":"30 位受訓騎士", "discipline":"road", "metric":"20km_tt_raw_data", "value":null, "sample_n":30, "rights":"CC-BY-4.0_attribution_required", "compare":"匿名可再利用研究資料候選，尚未下載；適合方法驗證，非現役具名職業選手。"
+  }
+]
