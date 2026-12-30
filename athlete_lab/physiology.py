@@ -1,5 +1,6 @@
 """Independent, evidence-labelled physiology summaries and durability observations."""
 from collections import deque
+from .comparative import clean_measurements
 from datetime import date, timedelta
 import math
 from .fit_input import num
@@ -53,11 +54,11 @@ def platform_trends(curves, durations):
     rows=[];models=[];warnings=[];phys=[]
     for curve in sorted(curves,key=lambda c:(c["start"],c["end"],c["kind"])):
         base={"start":curve["start"],"end":curve["end"],"kind":curve["kind"],"source":"intervals_platform_reference"}
-        pm=curve.get("platform_metrics",{})
-        for key,maximum in (("vo2max_5m",150),("map_plot_w",1200)):
+        pm=clean_measurements(curve.get("platform_metrics",{}))
+        for key,maximum in (("vo2max_5m",150),("map_watts",1500),("map_wkg",40),("map_secs",7200),("map_po_r2",1),("legacy_map_plot_unverified",1e9)):
             v=positive(pm.get(key),0,maximum) if curve.get("status")=="available" else None
             if pm.get(key) is not None and v is None:warnings.append({**base,"reason":"implausible_or_unavailable_platform_estimate","fields":[key]})
-            phys.append({**base,"metric":key,"value":v,"status":("platform_method_unverified" if key=="map_plot_w" else "platform_estimate") if v is not None else "unavailable", "raw_field":"vo2max_5m" if key=="vo2max_5m" else "mapPlot.map"})
+            phys.append({**base,"metric":key,"value":v,"status":("legacy_unit_unverified" if key=="legacy_map_plot_unverified" else "platform_estimate") if v is not None else "unavailable", "raw_field":{"vo2max_5m":"vo2max_5m（5min衍生估計）","map_watts":"mapPlot.mapWatts W","map_wkg":"mapPlot.map W/kg","map_secs":"mapPlot.mapSecs s","map_po_r2":"mapPlot.poR2","legacy_map_plot_unverified":"舊版map_plot_w（單位未核實）"}[key]})
         points={}
         for p in curve.get("points",[]):
             s=num(p.get("duration_seconds"))
@@ -68,7 +69,8 @@ def platform_trends(curves, durations):
         for d in durations:
             p=points.get(d,{})
             w=num(p.get("watts")); wk=num(p.get("watts_per_kg"))
-            if (w is not None and not 0<=w<=3500) or (wk is not None and not 0<=wk<=100):
+            if curve.get("status")=="unavailable":w=wk=None
+            if (w is not None and not 0<w<=3500) or (wk is not None and not 0<wk<=100):
                 warnings.append({**base,"reason":"implausible_curve_point","duration_s":d})
                 w=wk=None
             rows.append({**base,"duration_s":d,"watts":w,"wkg":wk,

@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import math
 import statistics
 from .fit_input import num
+from .comparative import comparative_profile
 from .physiology import durability, physiology, wprime_trajectory
 
 DURATIONS = (1, 5, 10, 15, 30, 60, 120, 180, 300, 600, 720, 1200, 2400, 3600, 7200)
@@ -140,7 +141,7 @@ def analyze(dataset, mode, fit_activities=(), date_from=None, date_to=None, manu
     all_summary=list(dataset.get("activities",[])); fit=list(fit_activities)
     wellness=list(dataset.get("wellness",[]))
     # Every row must be bound to a single exact athlete identity.
-    for row in all_summary+fit+wellness+list(dataset.get("power_curves",[])):
+    for row in all_summary+fit+wellness+list(dataset.get("power_curves",[]))+list(dataset.get("historical_curves",[])):
         if row.get("athlete_id")!=aid:raise ValueError("cross-athlete input refused")
     if any(x.get("records") for x in all_summary):
         raise ValueError("Intervals summary input cannot include invented stream records")
@@ -171,7 +172,7 @@ def analyze(dataset, mode, fit_activities=(), date_from=None, date_to=None, manu
     platform=[]
     for c in dataset.get("power_curves",[]):
         if low<=iso_day(c["start"])<=iso_day(c["end"])<=high:
-            platform.append(c)
+            platform.append({**c,"snapshot_at":dataset.get("coverage",{}).get("snapshot_as_of")})
     daily=defaultdict(list)
     for a in filter(selected,all_summary):
         if a.get("signal_quality")!="restricted" and num(a.get("metrics",{}).get("training_load")) is not None:
@@ -196,10 +197,11 @@ def analyze(dataset, mode, fit_activities=(), date_from=None, date_to=None, manu
         axes.append({"axis":label,"numerator_s":s1,"denominator_s":s2,
                      "ratio":round(first["watts"]/second["watts"],3) if first and second and second["watts"]>0 else None,
                      "note":"區間觀測MMP比值，不代表天賦分型或生理實測"})
+    comparison=comparative_profile(platform,dataset.get("historical_curves",[]),dataset.get("profile_snapshot",{}),observed,mode,rides)
     return {"schema_version":1,"athlete_id":aid,"mode":mode,"mode_name":MODES[mode]["name"],"focus":MODES[mode]["focus"],
             "focus_windows":MODES[mode]["windows"],"observed_mmp":observed,"platform_reference_curves":platform,
             "fit_rides":rides,"daily_load":loads,"wellness":[x for x in wellness if selected(x)],
-            "cp_fit":max_effort,"physiology":phys,"profile_axes":axes,"confirmed_tests":[t for t in accepted_tests if t.get("metric")!="max_effort"],
+            "cp_fit":max_effort,"physiology":phys,"comparative":comparison,"profile_axes":axes,"confirmed_tests":[t for t in accepted_tests if t.get("metric")!="max_effort"],
             "coverage":{"summary_sessions":sum(selected(a) for a in all_summary),"restricted_sessions":sum(selected(a) and a.get("signal_quality")=="restricted" for a in all_summary),
                         "fit_sessions":len(rides),"wellness_days":sum(selected(x) for x in wellness),"source":dataset.get("coverage",{}),
                         "source_note":"FIT與Intervals摘要分開，不合加同一騎乘；無資料不補0。"},

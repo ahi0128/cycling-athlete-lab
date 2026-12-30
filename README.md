@@ -1,6 +1,6 @@
 # Cycling Athlete Lab｜自行車個人專項數據分析
 
-**v0.2 · 教練評估原型**。不是公路訓練軟體的複製品，而是將場地短距離、場地中長距離、公路的需求分開，讓教練用單一選手、可追溯的數據檢視能力輪廓與變化。參考 WKO5 與 Intervals.icu 的圖表理念；未重製專有模型。
+**v0.3 · 教練評估原型**。不是公路訓練軟體的複製品，而是將場地短距離、場地中長距離、公路的需求分開，讓教練用單一選手、可追溯的數據檢視能力輪廓與變化。參考 WKO5 與 Intervals.icu 的圖表理念；未重製專有模型。
 
 ## 快速開啟（Windows）
 
@@ -66,3 +66,15 @@ python -m unittest discover -s tests -p "test_intervals_export.py"
 平台功率曲線中的 `vo2max_5m` 和 `mapPlot.map` 若存在，保留原始欄位來源並以獨立平台參考值顯示（mapPlot 的平台方法未核實）；wellness VO₂max 可能缺漏，不混用、不填補，不能取代教練實測。缺值的舊匯出須重新執行本機匯出。
 
 同模型、同曲線型態、等長且相鄰週的有效估值：CP/FTP 絕對相對變化 >15%，W′ >30% 標示為工程審查提醒，不是生理閾值或自動判斷能力升降；資料缺漏、間隔不連續或數值無效不跨期比較。
+
+## v0.3 比較生理輪廓
+
+正確分列 `mapPlot.mapWatts` W、`mapPlot.map` W/kg、`mapPlot.mapSecs` s、`poR2`（若提供）；舊匯出 `map_plot_w` 只保留單位未核實參考值。`vo2max_5m` 是五分鐘衍生估計，非直接實測。FFT、Morton 同期間比較 CP/W′ 變動 >15%/30% 只作工程審查，ECP 並非獨立驗證。現行 Ride FTP/快照體重不作歷史測量；CP/kg與W′ J/kg明確使用快照體重。全期、90日、42日、週期與選定FIT分開，不生成缺失資料。
+
+私有歷史輸入可選：在原匯出命令加 `--history-export /private/history.json`。JSON 形式（合成示例）：
+
+```json
+{"schema_version":1,"athlete_id":"i123","history":[{"period":"all","snapshot_at":"2026-01-01","period_start":null,"period_end":"2026-01-01","source_status":"available","payload":{"list":[{"secs":[300],"watts":[250],"watts_per_kg":[4.0],"mapPlot":{"mapWatts":320,"map":5.1,"mapSecs":240,"poR2":0.9}}]}}]}
+```
+
+`period` 為 all / 90d / 42d / weekly；90d/42d 是平台名義視窗，保留實際起迄或 null；含首尾天數與名義值不同會明示，不改日期，歷史資料在獨立來源期間中呈現，不覆蓋週期日期篩選。檔案只限本機私有，單人 ID 必須一致，不需要 API key。
