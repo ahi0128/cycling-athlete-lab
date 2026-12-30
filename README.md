@@ -1,0 +1,56 @@
+# Cycling Athlete Lab｜自行車個人專項數據分析
+
+**v0.1 · 教練評估原型**。不是公路訓練軟體的複製品，而是將場地短距離、場地中長距離、公路的需求分開，讓教練用單一選手、可追溯的數據檢視能力輪廓與變化。參考 WKO5 與 Intervals.icu 的圖表理念；未重製專有模型。
+
+## 快速開啟（Windows）
+
+1. 安裝 Python 3.11 或 3.12（若尚未安裝）。
+2. GitHub 頁面選 Code → Download ZIP，解壓縮。
+3. 雙擊 `start-windows.bat`。第一次會安裝套件並開啟本機瀏覽器。
+4. 或自行於專案目錄執行：
+
+```sh
+python -m pip install -r requirements.txt
+python -m athlete_lab.app --open
+```
+
+本機網址：**http://127.0.0.1:8765**。先選專項，再按「查看合成展示」即可檢視圖表。關閉終端機即停止工作站。尚未部署公網；程式碼公開，原始檔案與分析結果不公開。
+
+## 三類專項
+
+| 分析模組 | 關鍵指標 |
+|---|---|
+| 場地短距離 | 1、5、10、15、30、60 秒 MMP；功率／迴轉；飛行200m、站立起跑測驗 |
+| 場地中長距離 | 30–60秒、2–5分鐘、CP、W′；3/4km個追及專項測驗、MAP |
+| 公路 | 5–60分鐘與2小時功率、W/kg、耗能後功率、負荷與恢復、ITT測驗 |
+
+初版可用：FIT 多檔匯入、日期篩選、功率持續曲線、W/kg、歷次峰值趨勢、功率－迴轉、疲勞後功率、平台摘要與模型／HRV／RHR、教練確認測驗、個人能力比值、參考資料來源卡片、下載本機分析 JSON。無數值標示空缺，不補零。
+
+## Intervals.icu 匯入
+
+資料入口設計相容於既有 `intervals-icu-report` 已授權的單一選手原始資料快照。先取得個別選手私有快照／roster，再於本機轉換：
+
+```sh
+python -m athlete_lab.intervals_export --raw-dir /path/to/raw --athlete-id i123 --roster /path/to/weekly_roster.json --expected-as-of YYYY-MM-DD --output /private/export.json
+```
+
+資料仍需明確選定選手、核對授權快照日期及完整雜湊；CLI 不持有 API 金鑰、不修改來源、不自動同步，也不將摘要偽裝成逐秒資料。輸出 JSON 選取到工作站即可。FIT 建議使用同一選手代碼，需勾選確認。詳見 [架構與指標限制](docs/architecture.md)。
+
+## 生理與天賦指標的判讀
+
+- 觀測 MMP 不等於最佳能力或實測 FTP。5分鐘功率不自動當 MAP。
+- CP/W′ 只在至少三次獨立、經教練確認的不同時長最大努力可配適時估算。
+- Pmax / FTP / MAP / VO₂max / 乳酸等有明確來源或測驗才列出。平台模型值單列。
+- 能力比值不作自動天賦分級；青少年成熟度、訓練年齡、賽事環境、測驗品質、技術與教練判讀須另外考量。
+- [國際參考資料登錄](reference/sources.json) 區分官方賽事、具名公開案例、群體研究和匿名開放資料。未確認權利與可比較性不擷取、不製造職業選手 FIT，成人職業群體不作青少年門檻。
+
+## 驗證及下一版
+
+```sh
+python -m unittest discover -s tests -p "test_analysis.py"
+python -m unittest discover -s tests -p "test_intervals_export.py"
+```
+
+持續整合僅使用合成資料。下一版：真實選手快照及 FIT 以教練授權驗收、專項測驗分段與重複衝刺、長期趨勢與比較、明確來源與授權的參考數據、私有儲存及教練＆選手登入。此版本不會修改既有週報或 Intervals.icu 資料。
+
+**禁止把真實選手姓名、ID、FIT、健康資料、金鑰、匯出分析或快照加入公開 Git 儲存庫。** `.gitignore` 只是防呆，不等同保密機制。
