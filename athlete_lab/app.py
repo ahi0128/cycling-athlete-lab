@@ -96,11 +96,13 @@ def payload_analysis(body):
             if not isinstance(t,dict):raise ValueError("測驗格式不符")
             if t.get("athlete_id",aid)!=aid:raise ValueError("測驗選手 ID 不符")
             metric=t.get("metric")
-            if metric not in {"max_effort","ftp_w","map_w","pmax_w","f200_s","standing250_s","standing333_s","standing1km_s","ip3km_s","ip4km_s","itt20km_s","vo2max_ml_kg_min","lactate_mmol_l"}:raise ValueError("未知測驗指標")
+            if metric not in {"max_effort","ftp_w","cp_w","w_prime_j","wprime_tau_s","map_w","pmax_w","f200_s","standing250_s","standing333_s","standing1km_s","ip3km_s","ip4km_s","itt20km_s","vo2max_ml_kg_min","lactate_mmol_l"}:raise ValueError("未知測驗指標")
             tests.append({"athlete_id":aid,"metric":metric,"date":iso_day(t["date"]).isoformat(),
                           "value":num(t.get("value")),"duration_s":num(t.get("duration_s")),"watts":num(t.get("watts")),
                           "activity_id":str(t.get("activity_id",""))[:128],"confirmed":t.get("confirmed") is True,
-                          "confirmed_max":t.get("confirmed_max") is True})
+                          "confirmed_max":t.get("confirmed_max") is True,
+                          "evidence":str(t.get("evidence",""))[:100] if t.get("evidence") else None,
+                          "recovery_power_w":num(t.get("recovery_power_w")),"recovery_tolerance_w":num(t.get("recovery_tolerance_w"))})
         result=analyze(data,mode,rides,body.get("date_from") or None,body.get("date_to") or None,weights,tests)
     result["references"]=json.loads((ROOT/"reference"/"sources.json").read_text(encoding="utf-8"))
     return result

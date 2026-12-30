@@ -54,3 +54,11 @@ python -m unittest discover -s tests -p "test_intervals_export.py"
 持續整合僅使用合成資料。下一版：真實選手快照及 FIT 以教練授權驗收、專項測驗分段與重複衝刺、長期趨勢與比較、明確來源與授權的參考數據、私有儲存及教練＆選手登入。此版本不會修改既有週報或 Intervals.icu 資料。
 
 **禁止把真實選手姓名、ID、FIT、健康資料、金鑰、匯出分析或快照加入公開 Git 儲存庫。** `.gitignore` 只是防呆，不等同保密機制。
+
+## v0.2 生理指標與趨勢
+
+- 平台每週精確時窗 W / W/kg，模型 CP、FTP、W′（kJ）、Pmax 分別呈現及圖表；疲勞曲線來源門檻未知，絕不混作 10/20/30 kJ/kg。
+- 教練確認的 FTP、MAP、VO₂max 與平台估值分列；沒有最大努力與測驗證據即 unavailable。
+- W′總耗用 = 每秒 max(P−CP,0) 的和，並非淨缺額。只有近60日模型、個別測得 τ、恢復功率及容差（≤30 W）、校準日期與證據，以及完整符合條件的功率紀錄，才呈現假設初始全滿的 W′bal 指數恢復模型。
+- Durability 同一騎乘同時窗比較完整 <10 kJ/kg 窗與累積前置功 ≥10/20/30 kJ/kg 的最佳觀測與留存率；須有日期體重和完整秒級能量；非控制實驗。
+- 科學依據：[CP](https://pmc.ncbi.nlm.nih.gov/articles/PMC5070974/)、[團追 W′ 恢復](https://pubmed.ncbi.nlm.nih.gov/36068071/)、[個人化恢復](https://pubmed.ncbi.nlm.nih.gov/37470470/)、[公路 Durability](https://pubmed.ncbi.nlm.nih.gov/34586952/)。
