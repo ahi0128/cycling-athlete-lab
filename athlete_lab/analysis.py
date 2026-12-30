@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import math
 import statistics
 from .fit_input import num
+from .physiology import durability, physiology, wprime_trajectory
 
 DURATIONS = (1, 5, 10, 15, 30, 60, 120, 180, 300, 600, 720, 1200, 2400, 3600, 7200)
 MODES = {
@@ -161,7 +162,7 @@ def analyze(dataset, mode, fit_activities=(), date_from=None, date_to=None, manu
         ftp_candidates=[(day,v) for day,v in ftp_candidates if 30<=v<=600 and timedelta(0)<=d-day<=timedelta(days=60)]
         ftp=max(ftp_candidates,key=lambda x:x[0])[1] if ftp_candidates else None
         rides.append({"activity_id":a["activity_id"],"date":a["date"],"weight_kg":w,"weight_date":wd,
-                      "power":rr,"cadence":cadence_profile(a["records"]),"metrics":metrics_from_fit(a["records"],ftp)})
+                      "power":rr,"durability":durability(a["records"],w),"cadence":cadence_profile(a["records"]),"metrics":metrics_from_fit(a["records"],ftp)})
         for p in rr["points"]:
             n=p["duration_s"]; old=best[n]
             if p["watts"] is not None and (old is None or p["watts"]>old["watts"]):
@@ -184,6 +185,9 @@ def analyze(dataset, mode, fit_activities=(), date_from=None, date_to=None, manu
         if t.get("athlete_id")!=aid:raise ValueError("cross-athlete test")
         if t.get("date") and selected(t): accepted_tests.append(t)
     max_effort=cp_fit([t for t in accepted_tests if t.get("metric")=="max_effort"])
+    for ride, raw in zip(rides, sorted(filter(selected,fit),key=lambda x:x["date"])):
+        ride["wprime"]=wprime_trajectory(raw["records"],ride["date"],accepted_tests,max_effort)
+    phys=physiology(accepted_tests,[x for x in wellness if selected(x)],rides,platform,MODES[mode]["windows"],mode,max_effort)
     observed=[best[n] or {"duration_s":n,"watts":None,"wkg":None,"kind":"observed_mmp"} for n in DURATIONS]
     # Within-athlete power shape, not a population percentile or biological diagnosis.
     axes=[]
@@ -195,7 +199,7 @@ def analyze(dataset, mode, fit_activities=(), date_from=None, date_to=None, manu
     return {"schema_version":1,"athlete_id":aid,"mode":mode,"mode_name":MODES[mode]["name"],"focus":MODES[mode]["focus"],
             "focus_windows":MODES[mode]["windows"],"observed_mmp":observed,"platform_reference_curves":platform,
             "fit_rides":rides,"daily_load":loads,"wellness":[x for x in wellness if selected(x)],
-            "cp_fit":max_effort,"profile_axes":axes,"confirmed_tests":[t for t in accepted_tests if t.get("metric")!="max_effort"],
+            "cp_fit":max_effort,"physiology":phys,"profile_axes":axes,"confirmed_tests":[t for t in accepted_tests if t.get("metric")!="max_effort"],
             "coverage":{"summary_sessions":sum(selected(a) for a in all_summary),"restricted_sessions":sum(selected(a) and a.get("signal_quality")=="restricted" for a in all_summary),
                         "fit_sessions":len(rides),"wellness_days":sum(selected(x) for x in wellness),"source":dataset.get("coverage",{}),
                         "source_note":"FIT與Intervals摘要分開，不合加同一騎乘；無資料不補0。"},

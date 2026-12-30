@@ -42,9 +42,11 @@ def clean_envelope(data, aid):
                 points.append({"duration_seconds":sec,"watts":num(p.get("watts")),"watts_per_kg":num(p.get("watts_per_kg"))})
         models=[{"model_type":p["model_type"],**{k:num(p.get(k)) for k in ("cp_w","w_prime_j","pmax_w","ftp_w")}}
                 for p in r.get("models",[]) if p.get("model_type") in {"MS_2P","MORTON_3P","FFT_CURVES","ECP"}]
+        pm=r.get("platform_metrics",{});pm=pm if isinstance(pm,dict) else {}
         curves.append({"athlete_id":aid,"start":iso_day(r["start"]).isoformat(),"end":iso_day(r["end"]).isoformat(),
                        "kind":r["kind"],"source":"intervals_platform_curve","classification":"platform_reference",
-                       "status":"available" if any(x["watts"] is not None for x in points) else "unavailable","points":points,"models":models})
+                       "status":"available" if any(x["watts"] is not None for x in points) else "unavailable","points":points,"models":models,
+                       "platform_metrics":{k:num(pm.get(k)) for k in ("vo2max_5m","map_plot_w")}})
     coverage=data.get("coverage",{})
     return {"schema_version":1,"athlete_id":aid,"activities":activities,"wellness":wellness,"power_curves":curves,
             "coverage":{k:coverage.get(k) for k in COVERAGE_FIELDS} if isinstance(coverage,dict) else {}}
@@ -96,11 +98,13 @@ def payload_analysis(body):
             if not isinstance(t,dict):raise ValueError("測驗格式不符")
             if t.get("athlete_id",aid)!=aid:raise ValueError("測驗選手 ID 不符")
             metric=t.get("metric")
-            if metric not in {"max_effort","ftp_w","map_w","pmax_w","f200_s","standing250_s","standing333_s","standing1km_s","ip3km_s","ip4km_s","itt20km_s","vo2max_ml_kg_min","lactate_mmol_l"}:raise ValueError("未知測驗指標")
+            if metric not in {"max_effort","ftp_w","cp_w","w_prime_j","wprime_tau_s","map_w","pmax_w","f200_s","standing250_s","standing333_s","standing1km_s","ip3km_s","ip4km_s","itt20km_s","vo2max_ml_kg_min","lactate_mmol_l"}:raise ValueError("未知測驗指標")
             tests.append({"athlete_id":aid,"metric":metric,"date":iso_day(t["date"]).isoformat(),
                           "value":num(t.get("value")),"duration_s":num(t.get("duration_s")),"watts":num(t.get("watts")),
                           "activity_id":str(t.get("activity_id",""))[:128],"confirmed":t.get("confirmed") is True,
-                          "confirmed_max":t.get("confirmed_max") is True})
+                          "confirmed_max":t.get("confirmed_max") is True,
+                          "evidence":str(t.get("evidence",""))[:100] if t.get("evidence") else None,
+                          "recovery_power_w":num(t.get("recovery_power_w")),"recovery_tolerance_w":num(t.get("recovery_tolerance_w"))})
         result=analyze(data,mode,rides,body.get("date_from") or None,body.get("date_to") or None,weights,tests)
     result["references"]=json.loads((ROOT/"reference"/"sources.json").read_text(encoding="utf-8"))
     return result
