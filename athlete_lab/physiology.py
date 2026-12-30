@@ -75,14 +75,36 @@ def platform_trends(curves, durations):
                          "status":"available" if w is not None else "unavailable",
                          "fatigue_threshold":"unknown" if curve["kind"]=="fatigued" else None})
         for m in curve.get("models",[]):
-            values={k:positive(m.get(k),0,{"ftp_w":1000,"cp_w":1000,"w_prime_j":150000,"pmax_w":3500}[k]) for k in MODEL_FIELDS}
+            values={k:positive(m.get(k),0,{"ftp_w":1000,"cp_w":1000,"w_prime_j":150000,"pmax_w":3500}[k]) if curve.get("status")!="unavailable" else None for k in MODEL_FIELDS}
             bad=[k for k in MODEL_FIELDS if m.get(k) is not None and values[k] is None]
             cp=values["cp_w"];peak=values["pmax_w"]
             if cp is not None and peak is not None and cp>=peak:
                 bad.append("cp_not_below_pmax")
             if bad:warnings.append({**base,"reason":"implausible_model_fields","fields":bad,"model_type":m["model_type"]})
-            models.append({**base,"model_type":m["model_type"],**values,"status":"quality_warning" if bad else "platform_estimate",
+            models.append({**base,"model_type":m["model_type"],**values,"status":"unavailable" if curve.get("status")=="unavailable" else "quality_warning" if bad else "platform_estimate",
                           "quality_flags":bad})
+    # Engineering review flags only; never biological thresholds. Compare adjacent, equal-length,
+    # same kind/model periods. A missing/nonphysical week breaks comparison.
+    groups={}
+    for m in models:
+        groups.setdefault((m["kind"],m["model_type"]),[]).append(m)
+    for group in groups.values():
+        group.sort(key=lambda m:m["start"])
+        for old,new in zip(group,group[1:]):
+            os,oe=date.fromisoformat(old["start"]),date.fromisoformat(old["end"])
+            ns,ne=date.fromisoformat(new["start"]),date.fromisoformat(new["end"])
+            if ns-oe!=timedelta(days=1) or oe-os!=ne-ns:continue
+            if old["status"]!="platform_estimate" or new["status"]!="platform_estimate":continue
+            for field,limit in (("cp_w",15),("ftp_w",15),("w_prime_j",30)):
+                before,after=old.get(field),new.get(field)
+                if before is None or after is None or before<=0:continue
+                change=100*(after-before)/before
+                if abs(change)>limit:
+                    warnings.append({"start":new["start"],"end":new["end"],"kind":new["kind"],
+                                     "source":"intervals_platform_reference","reason":"engineering_weekly_change_review",
+                                     "model_type":new["model_type"],"fields":[field],
+                                     "change_pct":round(change,2),"engineering_threshold_pct":limit,
+                                     "previous_start":old["start"],"previous_end":old["end"]})
     return {"pdc":rows,"models":models,"warnings":warnings,"physiology_estimates":phys}
 
 def dated_test(tests, metric, day, max_age=60):

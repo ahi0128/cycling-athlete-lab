@@ -24,6 +24,17 @@ class PhysiologyTests(unittest.TestCase):
         self.assertIsNone(r["pdc"][1]["watts"])
         self.assertEqual(r["models"][0]["status"],"quality_warning")
         self.assertIsNone(r["models"][0]["w_prime_j"])
+    def test_adjacent_model_change_review(self):
+        def c(start,end,cp,wp,kind="normal",model="MORTON_3P"):
+            return {"start":start,"end":end,"kind":kind,"models":[{"model_type":model,"cp_w":cp,"w_prime_j":wp}],"points":[]}
+        a=c("2026-01-01","2026-01-07",200,10000)
+        b=c("2026-01-08","2026-01-14",245,14000)
+        flags=platform_trends([a,b],(300,))["warnings"]
+        self.assertEqual({x["fields"][0] for x in flags if x["reason"]=="engineering_weekly_change_review"},{"cp_w","w_prime_j"})
+        absent=c("2026-01-08","2026-01-14",None,None)
+        after=c("2026-01-15","2026-01-21",300,18000)
+        self.assertFalse(any(x["reason"]=="engineering_weekly_change_review" for x in platform_trends([a,absent,after],(300,))["warnings"]))
+        self.assertFalse(any(x["reason"]=="engineering_weekly_change_review" for x in platform_trends([a,after],(300,))["warnings"]))
     def test_wprime_requires_evidence(self):
         fit={"cp_w":250,"w_prime_j":20000}
         t=[{"metric":"max_effort","date":"2026-01-01","confirmed_max":True}]

@@ -64,3 +64,5 @@ python -m unittest discover -s tests -p "test_intervals_export.py"
 - 科學依據：[CP](https://pmc.ncbi.nlm.nih.gov/articles/PMC5070974/)、[團追 W′ 恢復](https://pubmed.ncbi.nlm.nih.gov/36068071/)、[個人化恢復](https://pubmed.ncbi.nlm.nih.gov/37470470/)、[公路 Durability](https://pubmed.ncbi.nlm.nih.gov/34586952/)。
 
 平台功率曲線中的 `vo2max_5m` 和 `mapPlot.map` 若存在，保留原始欄位來源並以獨立平台參考值顯示（mapPlot 的平台方法未核實）；wellness VO₂max 可能缺漏，不混用、不填補，不能取代教練實測。缺值的舊匯出須重新執行本機匯出。
+
+同模型、同曲線型態、等長且相鄰週的有效估值：CP/FTP 絕對相對變化 >15%，W′ >30% 標示為工程審查提醒，不是生理閾值或自動判斷能力升降；資料缺漏、間隔不連續或數值無效不跨期比較。
